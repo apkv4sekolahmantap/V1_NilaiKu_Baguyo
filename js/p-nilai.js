@@ -64,17 +64,19 @@ ACT.akSave = () => {
 };
 /* ───── Rekap & Leger ───── */
 let RK = { kelas: LS.get('enb_rk') || '' };
-function legerData(kelas) {
-  const P = pairs().filter(p => p.kelas === kelas), sis = sisKelas(kelas), cols = P.map(p => ({ p: p, m: DB.X.mapel[p.mid] }));
-  const rows = sis.map(s => { const vs = cols.map(c => nilaiOf(s.ID, c.p.mid, kelas).fin), got = vs.filter(v => v !== null), tot = got.reduce((a, b) => a + b, 0); return { s: s, vs: vs, tot: tot, avg: got.length ? CALC.r1(tot / got.length) : null, n: got.length }; });
-  const rk = CALC.rank(rows.map(r => r.n ? r.tot : -1)); rows.forEach((r, i) => r.rank = r.n ? rk[i] : null); return { cols: cols, rows: rows, sis: sis };
+const NJENIS = { akhir: 'Nilai Akhir (Rapor)', murni: 'Nilai Murni', konv: 'Nilai Konversi' };
+function valOf(jenis, sid, mid, kelas) { const v = nilaiOf(sid, mid, kelas); return jenis === 'murni' ? v.murni : jenis === 'konv' ? v.konv : v.fin; }
+function legerData(kelas, jenis) {
+  jenis = jenis || 'akhir'; const P = pairs().filter(p => p.kelas === kelas), sis = sisKelas(kelas), cols = P.map(p => ({ p: p, m: DB.X.mapel[p.mid] }));
+  const rows = sis.map(s => { const vs = cols.map(c => valOf(jenis, s.ID, c.p.mid, kelas)), got = vs.filter(v => v !== null), tot = got.reduce((a, b) => a + b, 0); return { s: s, vs: vs, tot: CALC.r1(tot), avg: got.length ? CALC.r1(tot / got.length) : null, n: got.length }; });
+  const rk = CALC.rank(rows.map(r => r.n ? r.tot : -1)); rows.forEach((r, i) => r.rank = r.n ? rk[i] : null); return { cols: cols, rows: rows, sis: sis, jenis: jenis };
 }
 PG.rekap = {
   t: 'Rekap & Leger',
   render() {
     const kl = [...new Set(pairs().map(p => p.kelas))]; if (!kl.includes(RK.kelas)) RK.kelas = kl[0] || ''; LS.set('enb_rk', RK.kelas); const head = `<div class="ph"><div><h1>Rekap & Leger Nilai</h1><p>Nilai akhir seluruh mapel per siswa, peringkat, dan kesiapan e-Rapor.</p></div></div>`;
     if (!RK.kelas) return head + `<div class="card">${empty('Belum ada data nilai.', 'table')}</div>`; const L = legerData(RK.kelas);
-    return head + `<div class="card"><div class="row sp"><select class="in" style="max-width:260px" data-ch="rkK">${opts(kl, RK.kelas)}</select><div class="row"><button class="btn" data-a="rkXls">${ic('down')}Excel</button><button class="btn" data-a="rkPdf">${ic('print')}PDF / Cetak</button></div></div></div>
+    return head + `<div class="card"><div class="row sp"><select class="in" style="max-width:260px" data-ch="rkK">${opts(kl, RK.kelas)}</select><div class="row"><button class="btn" data-a="rkPilih">${ic('down')}Unduh Excel</button><button class="btn" data-a="rkPdf">${ic('print')}PDF / Cetak</button></div></div></div>
     <div class="card sec"><div class="tw" style="max-height:680px"><table class="t"><thead><tr><th>No</th><th>Nama</th>${L.cols.map(c => `<th class="n" title="${esc(c.m.Nama)} (KKM ${c.m.KKM})">${esc(c.m.Kode || c.m.Nama.slice(0, 6))}</th>`).join('')}<th class="n">Jumlah</th><th class="n">Rata²</th><th class="c">Rank</th><th class="c">e-Rapor</th></tr></thead><tbody>
     ${L.rows.map((r, i) => { let ok = r.n === L.cols.length && L.cols.length > 0; if (ok) L.cols.forEach(c => { const a = DB.X.akhir[kk(r.s.ID, c.p.mid)]; if (!a) { ok = false; return; } const tr = tpsOf(r.s.ID, c.p.mid); if (!ER.validate(+a.Nilai, (DB.X.tp[c.p.mid] || []).map(t => tr[t.Kode])).valid) ok = false; });
       return `<tr><td>${i + 1}</td><td>${esc(r.s.Nama)}</td>${r.vs.map((v, j) => `<td class="n ${v !== null && v < kkmOf(L.cols[j].p.mid) ? 'low' : ''}">${v === null ? '–' : v}</td>`).join('')}<td class="n"><b>${r.n ? f1(r.tot) : '–'}</b></td><td class="n">${f1(r.avg)}</td><td class="c">${r.rank || '–'}</td><td class="c">${badge(ok ? 'Siap' : r.n ? 'Belum lengkap' : 'Kosong', ok ? 'ok' : r.n ? 'wr' : 'mu')}</td></tr>`; }).join('') || `<tr><td colspan="${L.cols.length + 6}">${empty('Kelas belum punya siswa.')}</td></tr>`}</tbody></table></div><p class="xs mu" style="margin-top:8px">Merah = di bawah KKM mapel. "Siap" = semua mapel terisi dan T/R lolos validasi e-Rapor.</p></div>`;
@@ -82,7 +84,27 @@ PG.rekap = {
 };
 CHG.rkK = el => { RK.kelas = el.value; renderPage(true); };
 const waliNama = k => { const kl = DB.kelas.find(x => x.Nama === k), u = kl && DB.users.find(x => x.ID === kl.WaliID); return u ? u.Nama : ''; };
-ACT.rkXls = () => { const L = legerData(RK.kelas), i = instansi(), nc = L.cols.length;
-  saveXlsx('leger-nilai-' + fname(RK.kelas) + '.xlsx', [{ name: 'Leger ' + RK.kelas, title: [0], bold: [1, 2], head: [4], land: true, freeze: 5, widths: [6, 34].concat(L.cols.map(() => 11), [10, 10, 8]), rows: [['LEGER NILAI KELAS ' + RK.kelas], [i.nama], ['Tahun Ajaran ' + i.ta], [], ['No', 'Nama'].concat(L.cols.map(c => c.m.Nama), ['Jumlah', 'Rata-rata', 'Rank'])].concat(L.rows.map((r, k) => [k + 1, r.s.Nama].concat(r.vs.map(v => v === null ? '' : v), [r.n ? r.tot : '', r.avg === null ? '' : r.avg, r.rank || '']))).concat([[], ['', 'Kepala Sekolah', ...Array(nc).fill(''), 'Wali Kelas'], [], [], ['', DB.set.KepalaSekolah || '(............)', ...Array(nc).fill(''), waliNama(RK.kelas) || '(............)']]) }]); };
+ACT.rkPilih = () => {
+  const opt = (k, ic1, t, d) => `<button class="card flat" data-a="rkXls" data-j="${k}" style="display:flex;gap:14px;align-items:center;text-align:left;width:100%;cursor:pointer;margin-bottom:10px;color:inherit"><span class="ibx" style="width:44px;height:44px;border-radius:12px;background:var(--c3);display:grid;place-items:center;color:var(--pri2);flex:none">${ic(ic1)}</span><span><b style="display:block">${t}</b><span class="mu sm">${d}</span></span></button>`;
+  modal({ title: 'Unduh Excel — Kelas ' + esc(RK.kelas), body: `<p class="mu sm" style="margin-bottom:14px">Pilih jenis nilai yang ingin diunduh. Tiap berkas berisi ringkasan seluruh mapel plus satu lembar rinci per mapel.</p>
+    ${opt('akhir', 'list', 'Leger Nilai Akhir (Rapor)', 'Nilai yang akan masuk e-Rapor, lengkap dengan jumlah, rata-rata, dan peringkat.')}
+    ${opt('murni', 'sheet', 'Excel Nilai Murni', 'Nilai asli sebelum konversi: komponen Harian, PTS, PAS dan nilai murni berbobot.')}
+    ${opt('konv', 'swap', 'Excel Nilai Konversi', 'Nilai hasil konversi yang sudah disimpan: murni → konversi, selisih, metode, dan parameter.')}` });
+};
+ACT.rkXls = async el => {
+  const jenis = (el && el.dataset && el.dataset.j) || 'akhir', L = legerData(RK.kelas, jenis), i = instansi(), nc = L.cols.length, kls = RK.kelas, judul = jenis === 'murni' ? 'NILAI MURNI' : jenis === 'konv' ? 'NILAI KONVERSI' : 'LEGER NILAI AKHIR';
+  if (!L.cols.length) return toast('Belum ada mapel untuk kelas ini.', 'err'); if (jenis === 'konv' && !L.rows.some(r => r.n)) return toast('Belum ada nilai konversi tersimpan untuk kelas ini. Simpan dulu di menu Konversi Nilai.', 'err');
+  closeModal(); const avg = L.cols.map((c, j) => { const v = L.rows.map(r => r.vs[j]).filter(x => x !== null); return v.length ? CALC.r1(v.reduce((a, b) => a + b, 0) / v.length) : ''; });
+  const used = {}, sn = m => { let b = String(m.Nama).replace(/[\\/?*\[\]:]/g, ' ').slice(0, 24), n = b, k = 2; while (used[n]) n = b.slice(0, 22) + ' ' + k++; used[n] = 1; return n; };
+  const sheets = [{ name: 'Ringkasan ' + kls, title: [0], bold: [1, 2], head: [4], land: true, freeze: 5, widths: [6, 34].concat(L.cols.map(() => 13), [10, 10, 8]),
+    rows: [[judul + ' — KELAS ' + kls], [i.nama], ['Tahun Ajaran ' + i.ta + (jenis === 'konv' ? ' • hanya nilai konversi yang sudah disimpan' : '')], [], ['No', 'Nama'].concat(L.cols.map(c => c.m.Nama), ['Jumlah', 'Rata-rata', 'Rank'])]
+      .concat(L.rows.map((r, k) => [k + 1, r.s.Nama].concat(r.vs.map(v => v === null ? '' : v), [r.n ? r.tot : '', r.avg === null ? '' : r.avg, r.rank || ''])))
+      .concat([['', 'Rata-rata kelas'].concat(avg, ['', '', '']), ['', 'KKM'].concat(L.cols.map(c => +c.m.KKM || ''), ['', '', ''])]) }];
+  L.cols.forEach(c => { const mid = c.p.mid, kkm = kkmOf(mid), sis = L.sis, mm = mentahMap(mid, kls), head = jenis === 'murni' ? ['No', 'Nama', 'Harian', 'PTS', 'PAS', 'Nilai Murni', 'Status'] : jenis === 'konv' ? ['No', 'Nama', 'Nilai Murni', 'Nilai Konversi', 'Selisih', 'Metode', 'Parameter', 'Status'] : ['No', 'Nama', 'Nilai Murni', 'Nilai Konversi', 'Nilai Akhir', 'Catatan', 'Status'];
+    const body = sis.map((s, k) => { const v = nilaiOf(s.ID, mid, kls), m = mm[s.ID] || {}, kv = DB.X.konv[kk(s.ID, mid)], x = jenis === 'murni' ? v.murni : jenis === 'konv' ? v.konv : v.fin, st = x === null ? '' : x >= kkm ? 'Tuntas' : 'Belum tuntas', z = n => n === null || n === undefined ? '' : n;
+      return jenis === 'murni' ? [k + 1, s.Nama, z(m.h), z(m.p), z(m.a), z(v.murni), st] : jenis === 'konv' ? [k + 1, s.Nama, z(v.murni), z(v.konv), v.konv !== null && v.murni !== null ? CALC.r1(v.konv - v.murni) : '', kv ? kv.Metode : '', kv ? kv.Parameter : '', st] : [k + 1, s.Nama, z(v.murni), z(v.konv), z(v.akhir !== null ? v.akhir : null), v.catatan || '', st]; });
+    sheets.push({ name: sn(c.m), title: [0], bold: [1], head: [3], freeze: 4, land: jenis === 'konv', widths: jenis === 'konv' ? [6, 34, 12, 14, 10, 14, 34, 14] : [6, 34, 12, 12, 12, 24, 14], rows: [[c.m.Nama + ' — Kelas ' + kls + ' — ' + judul], ['KKM/KKTP: ' + kkm + (jenis === 'murni' ? ' • Bobot H/PTS/PAS: ' + c.m.BobotHarian + '/' + c.m.BobotPTS + '/' + c.m.BobotPAS : '')], [], head].concat(body) }); });
+  await saveXlsx(fname((jenis === 'murni' ? 'nilai-murni-' : jenis === 'konv' ? 'nilai-konversi-' : 'leger-nilai-') + kls) + '.xlsx', sheets);
+};
 ACT.rkPdf = () => { const L = legerData(RK.kelas), ttd = `<table style="border:0;margin-top:30px"><tr><td style="border:0;text-align:center;width:50%">Kepala Sekolah<br><br><br><br><u><b>${esc(DB.set.KepalaSekolah || '................')}</b></u><br>${DB.set.NIPKepsek ? 'NIP. ' + esc(DB.set.NIPKepsek) : ''}</td><td style="border:0;text-align:center">Wali Kelas ${esc(RK.kelas)}<br><br><br><br><u><b>${esc(waliNama(RK.kelas) || '................')}</b></u></td></tr></table>`;
   printDoc(docHead('LEGER NILAI', 'Kelas ' + RK.kelas) + `<table><thead><tr><th>No</th><th>Nama</th>${L.cols.map(c => `<th>${esc(c.m.Nama)}</th>`).join('')}<th>Jumlah</th><th>Rata²</th><th>Rank</th></tr></thead><tbody>${L.rows.map((r, k) => `<tr><td>${k + 1}</td><td>${esc(r.s.Nama)}</td>${r.vs.map(v => `<td style="text-align:center">${v === null ? '' : v}</td>`).join('')}<td style="text-align:center">${r.n ? f1(r.tot) : ''}</td><td style="text-align:center">${f1(r.avg)}</td><td style="text-align:center">${r.rank || ''}</td></tr>`).join('')}</tbody></table>${ttd}`, 'Leger ' + RK.kelas); };
