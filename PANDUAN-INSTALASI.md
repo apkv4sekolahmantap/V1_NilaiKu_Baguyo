@@ -89,8 +89,8 @@ Saat diminta *password*, tempel **Personal Access Token** (GitHub → Settings �
 | 1 | **Ujian & Soal** | Buat ujian, ketik kunci (PG bisa "ketik cepat" `ABCDDBAC`), isi **Kode TP** tiap butir |
 | 2 | **Input & Scan** | **Cetak LJK** (F4) → siswa mengisi → **Scan Kamera** (otomatis membaca, koreksi bila perlu) atau input manual |
 | 3 | **Analisis Soal** | Lihat P, D, pengecoh, kategori soal, peta penguasaan TP; unduh Excel/PDF |
-| 4 | **Konversi Nilai** | Pilih kelas–mapel, metode, lihat pratinjau, **Simpan** (Wali Kelas/Operator/Superadmin) |
-| 5 | **Nilai Akhir** | *Isi dari konversi*, ubah bila perlu (wajib catatan bila berbeda), **Simpan** |
+| 4 | **Konversi Nilai** | Pilih kelas–mapel, metode, lihat pratinjau, lalu klik **Simpan Konversi** (hak simpan: **guru untuk mapel miliknya**, wali kelas untuk kelasnya, Operator/Superadmin untuk semua) |
+| 5 | **Nilai Akhir** | *Isi dari konversi*, ubah bila perlu (wajib catatan bila berbeda), **Simpan semua** — hak simpan sama dengan Konversi |
 | 6 | **Template e-Rapor** | Unggah template kosong dari e-Rapor → cocokkan → periksa chip **T/R** → **Unduh** `.xlsx` → unggah ke e-Rapor |
 
 **Tentang template e-Rapor:** ID tersembunyi di berkas (kolom B–D, baris 2, ID TP) milik e-Rapor, jadi aplikasi **selalu memakai berkas template kosong dari e-Rapor sebagai dasar** dan hanya mengisi kolom *Nilai Rapor* dan *T/R*. Cocokkan siswa lewat **NISN**. Aturan e-Rapor yang dipatuhi: nilai < 100 → minimal 1 **R** dan 1 **T**; nilai 100 → tanpa R, minimal 1 T. Siswa yang belum ada nilainya dibiarkan apa adanya.
