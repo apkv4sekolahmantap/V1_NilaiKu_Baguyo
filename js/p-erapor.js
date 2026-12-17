@@ -8,7 +8,7 @@ const IDB = {
 const bufToB64 = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); };
 const b64ToBuf = b64 => { const s = atob(b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 const normK = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(), normN = s => String(s || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-let EP = { pair: LS.get('enb_pair') || '', step: 0, meta: {}, data: null, loading: false, recompute: false, buf: {} };
+let EP = { key: '', step: 0, meta: {}, data: null, loading: false, recompute: false, buf: {} };
 const tplOf = p => DB.tpl.find(t => t.mapel === p.mid && t.kelas === p.kelas);
 async function getMeta(t) { if (EP.meta[t.id]) return EP.meta[t.id]; const r = await API.call('tpl.get', { id: t.id }); if (!r.success) throw new Error(r.message); return (EP.meta[t.id] = r.data.meta); }
 async function getBuf(t) {
@@ -43,9 +43,9 @@ const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 PG.erapor = {
   t: 'Template e-Rapor',
   render() {
-    const p = pickPair(EP.pair), head = `<div class="ph"><div><h1>Template e-Rapor</h1><p>Validasi ketercapaian TP (T/R) sebelum mengunduh berkas Excel resmi e-Rapor.</p></div></div>`;
+    const p = pickPair(SEL.pair), head = `<div class="ph"><div><h1>Template e-Rapor</h1><p>Validasi ketercapaian TP (T/R) sebelum mengunduh berkas Excel resmi e-Rapor.</p></div></div>`;
     if (!p) return head + `<div class="card">${empty('Belum ada kelas–mapel. Buat ujian atau atur kelas pada mapel dulu.', 'down', '<a class="btn pri" href="#/ujian/baru">Buat Ujian</a>')}</div>`;
-    const key = p.mid + '|' + p.kelas; if (EP.pair !== key) { EP.pair = key; EP.step = 0; EP.data = null; } LS.set('enb_pair', key); const t = tplOf(p); if (!EP.step) EP.step = t ? 3 : 1;
+    const key = p.mid + '|' + p.kelas; SEL.pair = key; if (EP.key !== key) { EP.key = key; EP.step = 0; EP.data = null; EP.err = ''; } LS.set('enb_pair', key); const t = tplOf(p); if (!EP.step) EP.step = t ? 3 : 1;
     if (t && !EP.data && !EP.loading) { EP.loading = true; assemble(p, EP.recompute).then(A => { EP.data = A; EP.loading = false; EP.recompute = false; if (route().name === 'erapor') renderPage(true); }).catch(e => { EP.loading = false; EP.err = e.message; toast(e.message, 'err'); renderPage(true); }); }
     const S = ['Impor template kosong', 'Cocokkan siswa & TP', 'Periksa T/R & validasi', 'Unduh'], stp = `<div class="card"><div class="stp">${S.map((s, i) => { const n = i + 1, st = n === EP.step ? 'on' : (t && n < EP.step) || (n === 1 && t) ? 'dn' : ''; return `<button class="s ${st}" style="background:none;text-align:left;font:inherit;cursor:${t || n === 1 ? 'pointer' : 'not-allowed'};${n === EP.step ? '' : 'border-color:transparent'}" data-a="epStep" data-n="${n}"><span class="no">${st === 'dn' ? ic('check') : n}</span><span><small>Langkah ${n}${n === EP.step ? ' • Aktif' : st === 'dn' ? ' • Selesai' : ''}</small>${s}</span></button>`; }).join('')}</div></div>`;
     const sel = `<div class="card sec"><div class="row sp"><select class="in" style="max-width:380px" data-ch="epPair">${pairOpts(key)}</select>${t ? `<span class="pill">${ic('sheet')}${esc(t.berkas)}</span>` : badge('Belum ada template', 'wr')}</div></div>`;
@@ -83,20 +83,20 @@ PG.erapor = {
     <div class="note sec">Cara mengunggah: buka e-Rapor → menu <b>Import Nilai Rapor</b> → pilih berkas yang diunduh ini. Pastikan kolom Validasi tidak berisi "Tidak Valid".</div><div class="row sec"><button class="btn gh" data-a="epStep" data-n="3">← Kembali periksa T/R</button></div>`;
   }
 };
-CHG.epPair = el => { EP.pair = el.value; EP.step = 0; EP.data = null; EP.err = ''; renderPage(true); };
-ACT.epStep = el => { const n = +el.dataset.n, p = pickPair(EP.pair); if (n > 1 && !tplOf(p)) return toast('Unggah template kosong dulu.', 'inf'); EP.step = n; renderPage(true); };
+CHG.epPair = el => { SEL.pair = el.value; LS.set('enb_pair', SEL.pair); EP.step = 0; EP.data = null; EP.err = ''; renderPage(true); };
+ACT.epStep = el => { const n = +el.dataset.n, p = pickPair(SEL.pair); if (n > 1 && !tplOf(p)) return toast('Unggah template kosong dulu.', 'inf'); EP.step = n; renderPage(true); };
 ACT.epRecalc = () => { confirmBox('Hitung ulang T/R seluruh siswa dari hasil analisis? Perubahan manual Anda akan ditimpa.', () => { EP.data = null; EP.recompute = true; renderPage(true); }, 'Hitung ulang'); };
-ACT.epChip = async el => { const A = EP.data, r = A.rows[+el.dataset.i], k = el.dataset.k, cur = r.tr[k]; r.tr[k] = cur === '' ? 'T' : cur === 'T' ? 'R' : ''; r.manual = true; await persistTR(pickPair(EP.pair), { rows: [r], codes: A.codes }); renderPage(true); };
-ACT.epAddSis = () => { const p = pickPair(EP.pair), A = EP.data, add = A.rows.filter(r => !r.s).map(r => ({ NISN: r.t.nisn, NIS: '', Nama: r.t.nama.replace(/\b(\w)(\w*)/g, (m, a, b) => a.toUpperCase() + b.toLowerCase()), Kelas: p.kelas, Status: 'Aktif' })); if (!add.length) return; saveMaster('Siswa', add); EP.data = null; toast(add.length + ' siswa ditambahkan.'); };
+ACT.epChip = async el => { const A = EP.data, r = A.rows[+el.dataset.i], k = el.dataset.k, cur = r.tr[k]; r.tr[k] = cur === '' ? 'T' : cur === 'T' ? 'R' : ''; r.manual = true; await persistTR(pickPair(SEL.pair), { rows: [r], codes: A.codes }); renderPage(true); };
+ACT.epAddSis = () => { const p = pickPair(SEL.pair), A = EP.data, add = A.rows.filter(r => !r.s).map(r => ({ NISN: r.t.nisn, NIS: '', Nama: r.t.nama.replace(/\b(\w)(\w*)/g, (m, a, b) => a.toUpperCase() + b.toLowerCase()), Kelas: p.kelas, Status: 'Aktif' })); if (!add.length) return; saveMaster('Siswa', add); EP.data = null; toast(add.length + ' siswa ditambahkan.'); };
 async function epFile(f) {
   if (!f) return; if (!/\.xlsx$/i.test(f.name)) return toast('Pilih berkas .xlsx dari e-Rapor.', 'err');
   try {
-    const buf = await f.arrayBuffer(), meta = await ER.parse(buf), P = pairs(); let p = pickPair(EP.pair);
+    const buf = await f.arrayBuffer(), meta = await ER.parse(buf), P = pairs(); let p = pickPair(SEL.pair);
     const m = P.find(x => normK(DB.X.mapel[x.mid].Nama) === normK(meta.mapel) && normN(x.kelas) === normN(meta.kelas)) || P.find(x => normN(x.kelas) === normN(meta.kelas) && (normK(DB.X.mapel[x.mid].Nama).indexOf(normK(meta.mapel)) >= 0 || normK(meta.mapel).indexOf(normK(DB.X.mapel[x.mid].Nama)) >= 0));
     if (m) p = m; else if (normN(p.kelas) !== normN(meta.kelas) || (normK(meta.mapel) && normK(DB.X.mapel[p.mid].Nama).indexOf(normK(meta.mapel).slice(0, 5)) < 0)) { if (!confirm('Template ini untuk "' + meta.mapel + '" kelas ' + meta.kelas + ', sedangkan pilihan Anda ' + pairLabel(p) + '. Tetap simpan untuk pilihan Anda?')) return; }
     toast('Menyimpan template…', 'inf'); const light = { title: meta.title, mapel: meta.mapel, kelas: meta.kelas, row2: meta.row2, tp: meta.tp, rows: meta.rows.map(r => ({ nisn: r.nisn, nama: r.nama, B: r.B, C: r.C, D: r.D })) };
     const r = await API.call('tpl.import', { mapel: p.mid, kelas: p.kelas, berkas: f.name, b64: bufToB64(buf), meta: light }); if (!r.success) return toast(r.message, 'err');
-    await IDB.set('tpl_' + r.data.id, buf); EP.buf[r.data.id] = buf; EP.meta[r.data.id] = light; EP.pair = p.mid + '|' + p.kelas; EP.data = null; EP.step = 2; EP.err = '';
+    await IDB.set('tpl_' + r.data.id, buf); EP.buf[r.data.id] = buf; EP.meta[r.data.id] = light; SEL.pair = p.mid + '|' + p.kelas; EP.key = SEL.pair; EP.data = null; EP.step = 2; EP.err = '';
     const newTP = meta.tp.filter(x => !(DB.X.tp[p.mid] || []).some(t => t.Kode === x.kode)).map((x, i) => ({ MapelID: p.mid, Kode: x.kode, Deskripsi: x.desk, IDeRapor: x.id, Urut: (DB.X.tp[p.mid] || []).length + i + 1 })); if (newTP.length) saveMaster('TP', newTP);
     await sync(true); toast('Template tersimpan. ' + meta.rows.length + ' siswa & ' + meta.tp.length + ' TP terbaca.'); renderPage(true);
   } catch (e) { toast(e.message || 'Berkas tidak dapat dibaca.', 'err'); }
@@ -104,9 +104,9 @@ async function epFile(f) {
 document.addEventListener('change', e => { if (e.target && e.target.id === 'epFile') epFile(e.target.files[0]); });
 document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('#epDrop'); if (d) { e.preventDefault(); d.classList.add('ov'); } }); document.addEventListener('dragleave', e => { const d = $('#epDrop'); if (d) d.classList.remove('ov'); });
 document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('#epDrop'); if (d) { e.preventDefault(); d.classList.remove('ov'); epFile(e.dataTransfer.files[0]); } });
-ACT.epDown = async () => { try { const p = pickPair(EP.pair), A = EP.data; await persistTR(p, A); const o = await buildFile(p, A); download(o.name, new Blob([o.bytes], { type: xlsxType })); toast(o.terisi + ' siswa terisi' + (o.bad ? ' — ' + o.bad + ' belum valid' : ' — semua valid ✓'), o.bad ? 'wr' : ''); } catch (e) { toast('Gagal membuat berkas: ' + e.message, 'err'); } };
+ACT.epDown = async () => { try { const p = pickPair(SEL.pair), A = EP.data; await persistTR(p, A); const o = await buildFile(p, A); download(o.name, new Blob([o.bytes], { type: xlsxType })); toast(o.terisi + ' siswa terisi' + (o.bad ? ' — ' + o.bad + ' belum valid' : ' — semua valid ✓'), o.bad ? 'wr' : ''); } catch (e) { toast('Gagal membuat berkas: ' + e.message, 'err'); } };
 ACT.epZip = async () => {
-  const p0 = pickPair(EP.pair); toast('Menyiapkan berkas semua mapel…', 'inf');
+  const p0 = pickPair(SEL.pair); toast('Menyiapkan berkas semua mapel…', 'inf');
   try { const z = new JSZip(); let n = 0, bad = 0; const names = {};
     for (const p of pairs().filter(x => x.kelas === p0.kelas && tplOf(x))) { const A = await assemble(p, false); await persistTR(p, A); const o = await buildFile(p, A); let nm = o.name; if (names[nm]) nm = nm.replace(/\.xlsx$/i, '_' + (++names[nm]) + '.xlsx'); else names[nm] = 1; z.file(nm, o.bytes); n++; bad += o.bad; }
     download('e-rapor_kelas_' + fname(p0.kelas) + '.zip', await z.generateAsync({ type: 'blob', compression: 'DEFLATE' })); toast(n + ' berkas dalam ZIP' + (bad ? ' — ' + bad + ' siswa belum valid' : ' — semua valid ✓'), bad ? 'wr' : ''); } catch (e) { toast('Gagal membuat ZIP: ' + e.message, 'err'); }

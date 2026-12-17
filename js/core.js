@@ -47,7 +47,7 @@ window.Perf = { table: () => console.table(API.perf), summary: () => { const g =
 const DB = { ready: false, user: null, set: {}, kelas: [], siswa: [], mapel: [], tp: [], ujian: [], kunci: [], mentah: [], konv: [], akhir: [], tps: [], tpl: [], users: [], an: {}, ver: '', jaw: {}, X: {} };
 const unpack = p => (p && p.r ? p.r.map(r => { const o = {}; p.h.forEach((h, i) => o[h] = r[i]); return o; }) : []);
 function ingest(b, noSave) {
-  DB.user = b.user; DB.set = b.set; DB.ver = b.ver; DB.an = b.an || {}; DB.tpl = b.tpl || [];
+  DB.user = b.user; DB.set = b.set; DB.sem = b.sem || ''; DB.ver = b.ver; DB.an = b.an || {}; DB.tpl = b.tpl || [];
   ['kelas', 'siswa', 'mapel', 'tp', 'ujian', 'kunci', 'mentah', 'konv', 'akhir', 'tps'].forEach(k => DB[k] = unpack(b[k])); DB.users = b.users ? unpack(b.users) : [];
   DB.ready = true; reindex(); if (!noSave) { if (!LS.set('enb_db', JSON.stringify(b))) LS.del('enb_db'); }
 }
@@ -58,7 +58,7 @@ function reindex() {
   DB.tp.forEach(t => (X.tp[t.MapelID] = X.tp[t.MapelID] || []).push(t)); Object.keys(X.tp).forEach(i => X.tp[i].sort((a, b) => (+a.Urut - +b.Urut) || String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true })));
   DB.mentah.forEach(r => X.mentah[r.Kunci] = r); DB.konv.forEach(r => X.konv[r.Kunci] = r); DB.akhir.forEach(r => X.akhir[r.Kunci] = r); DB.tps.forEach(r => X.tps[r.Kunci] = r);
 }
-const semKey = () => (DB.set.TahunAjaran || '') + ' ' + (DB.set.Semester || 'Ganjil');
+const semKey = () => DB.sem || ((DB.set.TahunAjaran || '') + ' ' + (DB.set.Semester || 'Ganjil'));   // DB.sem dikirim server = kunci yang dipakai saat menyimpan
 const kk = (sid, mid) => sid + '|' + mid + '|' + semKey();
 const peran = () => (DB.user && DB.user.peran) || '';
 const isAdm = () => peran() === 'Superadmin' || peran() === 'Operator';
